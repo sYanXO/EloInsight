@@ -1,14 +1,24 @@
-import { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import axios from 'axios';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { cn } from '../lib/utils';
 import { AlertCircle, ExternalLink } from 'lucide-react';
 import { toast } from 'sonner';
+import { useAuth } from '../contexts/AuthContext';
+import type { LoginRequest } from '../types/api';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:14000/api/v1';
 
 const Login = () => {
+    const navigate = useNavigate();
+    const { login } = useAuth();
     const [searchParams] = useSearchParams();
     const [error, setError] = useState('');
+    const [form, setForm] = useState<LoginRequest>({
+        email: '',
+        password: '',
+    });
+    const [formLoading, setFormLoading] = useState(false);
     const [lichessLoading, setLichessLoading] = useState(false);
     const [googleLoading, setGoogleLoading] = useState(false);
 
@@ -20,6 +30,51 @@ const Login = () => {
             toast.error(`❌ ${errorParam}`);
         }
     }, [searchParams]);
+
+    const getErrorMessage = (err: unknown) => {
+        if (axios.isAxiosError(err)) {
+            if (typeof err.response?.data === 'object' && err.response?.data !== null && 'message' in err.response.data) {
+                const message = err.response.data.message;
+                if (typeof message === 'string') {
+                    return message;
+                }
+            }
+
+            if (err.message) {
+                return err.message;
+            }
+        }
+
+        if (err instanceof Error) {
+            return err.message;
+        }
+
+        return 'Login failed. Please check your credentials and try again.';
+    };
+
+    const handleInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+        const { name, value } = event.target;
+        setForm((current) => ({ ...current, [name]: value }));
+    };
+
+    const handleCredentialsLogin = async (event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        setError('');
+        setFormLoading(true);
+
+        try {
+            await login(form);
+            toast.success('Logged in successfully');
+            navigate('/dashboard', { replace: true });
+        } catch (err) {
+            console.error('Login failed', err);
+            const message = getErrorMessage(err);
+            setError(message);
+            toast.error(message);
+        } finally {
+            setFormLoading(false);
+        }
+    };
 
     const handleLichessLogin = () => {
         setLichessLoading(true);
@@ -53,6 +108,62 @@ const Login = () => {
                         {error}
                     </div>
                 )}
+
+                <form onSubmit={handleCredentialsLogin} className="space-y-4 mb-6">
+                    <div className="space-y-2">
+                        <label htmlFor="email" className="text-sm font-medium">
+                            Email
+                        </label>
+                        <input
+                            id="email"
+                            name="email"
+                            type="email"
+                            autoComplete="email"
+                            value={form.email}
+                            onChange={handleInputChange}
+                            required
+                            className="w-full rounded-md border border-border bg-background/80 px-3 py-2 text-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/20"
+                            placeholder="magnus@eloinsight.com"
+                        />
+                    </div>
+
+                    <div className="space-y-2">
+                        <label htmlFor="password" className="text-sm font-medium">
+                            Password
+                        </label>
+                        <input
+                            id="password"
+                            name="password"
+                            type="password"
+                            autoComplete="current-password"
+                            value={form.password}
+                            onChange={handleInputChange}
+                            required
+                            className="w-full rounded-md border border-border bg-background/80 px-3 py-2 text-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/20"
+                            placeholder="Enter your password"
+                        />
+                    </div>
+
+                    <button
+                        type="submit"
+                        disabled={formLoading || lichessLoading || googleLoading}
+                        className={cn(
+                            "w-full inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",
+                            "bg-primary text-primary-foreground hover:opacity-90 h-11 px-4 py-2"
+                        )}
+                    >
+                        {formLoading ? 'Signing in...' : 'Sign in with email'}
+                    </button>
+                </form>
+
+                <div className="relative mb-6">
+                    <div className="absolute inset-0 flex items-center">
+                        <span className="w-full border-t border-border" />
+                    </div>
+                    <div className="relative flex justify-center text-xs uppercase">
+                        <span className="bg-card px-2 text-muted-foreground">Or continue with</span>
+                    </div>
+                </div>
 
                 {/* OAuth Login Buttons */}
                 <div className="space-y-3">
@@ -118,6 +229,13 @@ const Login = () => {
                     <p className="font-semibold mb-1 text-blue-400">🔒 Secure OAuth Login</p>
                     <p>Sign in with Lichess to automatically verify your account and import your games. Your Lichess password is never shared with us.</p>
                 </div>
+
+                <p className="mt-6 text-center text-sm text-muted-foreground">
+                    Need an account?{' '}
+                    <Link to="/signup" className="text-primary hover:underline">
+                        Sign up
+                    </Link>
+                </p>
             </div>
         </div>
     );

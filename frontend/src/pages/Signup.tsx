@@ -1,23 +1,87 @@
 import { useState } from 'react';
+import axios from 'axios';
+import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, ExternalLink } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { authService } from '../services/authService';
+import { toast } from 'sonner';
+import type { RegisterRequest } from '../types/api';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:14000/api/v1';
 
 const Signup = () => {
+    const navigate = useNavigate();
     const [error, setError] = useState('');
+    const [success, setSuccess] = useState('');
+    const [formLoading, setFormLoading] = useState(false);
+    const [form, setForm] = useState<RegisterRequest>({
+        email: '',
+        username: '',
+        password: '',
+    });
     const [lichessLoading, setLichessLoading] = useState(false);
     const [googleLoading, setGoogleLoading] = useState(false);
+
+    const getErrorMessage = (err: unknown) => {
+        if (axios.isAxiosError(err)) {
+            if (typeof err.response?.data === 'object' && err.response?.data !== null && 'message' in err.response.data) {
+                const message = err.response.data.message;
+                if (typeof message === 'string') {
+                    return message;
+                }
+            }
+
+            if (err.message) {
+                return err.message;
+            }
+        }
+
+        if (err instanceof Error) {
+            return err.message;
+        }
+
+        return 'Sign up failed. Please review your details and try again.';
+    };
+
+    const handleInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+        const { name, value } = event.target;
+        setForm((current) => ({ ...current, [name]: value }));
+    };
+
+    const handleCredentialsSignup = async (event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        setError('');
+        setSuccess('');
+        setFormLoading(true);
+
+        try {
+            const response = await authService.register(form);
+            setSuccess(response.message);
+            toast.success(response.message);
+            window.setTimeout(() => {
+                navigate('/login', { replace: true });
+            }, 1200);
+        } catch (err) {
+            console.error('Signup failed', err);
+            const message = getErrorMessage(err);
+            setError(message);
+            toast.error(message);
+        } finally {
+            setFormLoading(false);
+        }
+    };
 
     const handleLichessSignup = () => {
         setLichessLoading(true);
         setError('');
+        setSuccess('');
         window.location.href = `${API_URL}/auth/lichess/login`;
     };
 
     const handleGoogleSignup = () => {
         setGoogleLoading(true);
         setError('');
+        setSuccess('');
         window.location.href = `${API_URL}/auth/google/login`;
     };
 
@@ -41,6 +105,90 @@ const Signup = () => {
                         {error}
                     </div>
                 )}
+
+                {success && (
+                    <div className="mb-4 p-3 rounded-lg border border-green-500/20 bg-green-500/10 text-sm text-green-400">
+                        {success}
+                    </div>
+                )}
+
+                <form onSubmit={handleCredentialsSignup} className="space-y-4 mb-6">
+                    <div className="space-y-2">
+                        <label htmlFor="email" className="text-sm font-medium">
+                            Email
+                        </label>
+                        <input
+                            id="email"
+                            name="email"
+                            type="email"
+                            autoComplete="email"
+                            value={form.email}
+                            onChange={handleInputChange}
+                            required
+                            className="w-full rounded-md border border-border bg-background/80 px-3 py-2 text-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/20"
+                            placeholder="you@example.com"
+                        />
+                    </div>
+
+                    <div className="space-y-2">
+                        <label htmlFor="username" className="text-sm font-medium">
+                            Username
+                        </label>
+                        <input
+                            id="username"
+                            name="username"
+                            type="text"
+                            autoComplete="username"
+                            value={form.username}
+                            onChange={handleInputChange}
+                            required
+                            minLength={3}
+                            className="w-full rounded-md border border-border bg-background/80 px-3 py-2 text-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/20"
+                            placeholder="magnus_fan"
+                        />
+                    </div>
+
+                    <div className="space-y-2">
+                        <label htmlFor="password" className="text-sm font-medium">
+                            Password
+                        </label>
+                        <input
+                            id="password"
+                            name="password"
+                            type="password"
+                            autoComplete="new-password"
+                            value={form.password}
+                            onChange={handleInputChange}
+                            required
+                            minLength={8}
+                            className="w-full rounded-md border border-border bg-background/80 px-3 py-2 text-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/20"
+                            placeholder="Minimum 8 chars, 1 uppercase, 1 number"
+                        />
+                        <p className="text-xs text-muted-foreground">
+                            Password must include uppercase, lowercase, and a number.
+                        </p>
+                    </div>
+
+                    <button
+                        type="submit"
+                        disabled={formLoading || lichessLoading || googleLoading}
+                        className={cn(
+                            "w-full inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",
+                            "bg-primary text-primary-foreground hover:opacity-90 h-11 px-4 py-2"
+                        )}
+                    >
+                        {formLoading ? 'Creating account...' : 'Sign up with email'}
+                    </button>
+                </form>
+
+                <div className="relative mb-6">
+                    <div className="absolute inset-0 flex items-center">
+                        <span className="w-full border-t border-border" />
+                    </div>
+                    <div className="relative flex justify-center text-xs uppercase">
+                        <span className="bg-card px-2 text-muted-foreground">Or continue with</span>
+                    </div>
+                </div>
 
                 {/* OAuth Signup Buttons */}
                 <div className="space-y-3">
@@ -110,6 +258,13 @@ const Signup = () => {
                         <li>• No password to remember</li>
                     </ul>
                 </div>
+
+                <p className="mt-6 text-center text-sm text-muted-foreground">
+                    Already have an account?{' '}
+                    <Link to="/login" className="text-primary hover:underline">
+                        Sign in
+                    </Link>
+                </p>
 
             </div>
         </div>
