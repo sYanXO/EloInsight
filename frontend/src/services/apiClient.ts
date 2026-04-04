@@ -85,7 +85,14 @@ class ApiClient {
     }
 
     private buildUrl(url: string, params?: QueryParams): string {
-        const target = url.startsWith('http') ? new URL(url) : new URL(url, `${API_BASE_URL}/`);
+        let target: URL;
+        if (url.startsWith('http')) {
+            target = new URL(url);
+        } else {
+            const normalizedBase = API_BASE_URL.endsWith('/') ? API_BASE_URL.slice(0, -1) : API_BASE_URL;
+            const normalizedPath = url.startsWith('/') ? url : `/${url}`;
+            target = new URL(`${normalizedBase}${normalizedPath}`);
+        }
 
         if (params) {
             Object.entries(params).forEach(([key, value]) => {

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AlertCircle, ExternalLink } from 'lucide-react';
+import { AlertCircle, ExternalLink, Eye, EyeOff } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { authService } from '../services/authService';
 import { toast } from 'sonner';
@@ -18,6 +18,7 @@ const Signup = () => {
         username: '',
         password: '',
     });
+    const [showPassword, setShowPassword] = useState(false);
     const [lichessLoading, setLichessLoading] = useState(false);
     const [googleLoading, setGoogleLoading] = useState(false);
 
@@ -138,18 +139,28 @@ const Signup = () => {
                         <label htmlFor="password" className="text-sm font-medium">
                             Password
                         </label>
-                        <input
-                            id="password"
-                            name="password"
-                            type="password"
-                            autoComplete="new-password"
-                            value={form.password}
-                            onChange={handleInputChange}
-                            required
-                            minLength={8}
-                            className="w-full rounded-md border border-border bg-background/80 px-3 py-2 text-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/20"
-                            placeholder="Minimum 8 chars, 1 uppercase, 1 number"
-                        />
+                        <div className="relative">
+                            <input
+                                id="password"
+                                name="password"
+                                type={showPassword ? 'text' : 'password'}
+                                autoComplete="new-password"
+                                value={form.password}
+                                onChange={handleInputChange}
+                                required
+                                minLength={8}
+                                className="w-full rounded-md border border-border bg-background/80 px-3 py-2 pr-10 text-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/20"
+                                placeholder="Minimum 8 chars, 1 uppercase, 1 number"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => setShowPassword((current) => !current)}
+                                className="absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground transition hover:text-foreground"
+                                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                            >
+                                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                            </button>
+                        </div>
                         <p className="text-xs text-muted-foreground">
                             Password must include uppercase, lowercase, and a number.
                         </p>

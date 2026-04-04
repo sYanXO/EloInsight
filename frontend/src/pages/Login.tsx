@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { cn } from '../lib/utils';
-import { AlertCircle, ExternalLink } from 'lucide-react';
+import { AlertCircle, ExternalLink, Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
 import type { LoginRequest } from '../types/api';
@@ -17,6 +17,7 @@ const Login = () => {
         email: '',
         password: '',
     });
+    const [showPassword, setShowPassword] = useState(false);
     const [formLoading, setFormLoading] = useState(false);
     const [lichessLoading, setLichessLoading] = useState(false);
     const [googleLoading, setGoogleLoading] = useState(false);
@@ -117,17 +118,27 @@ const Login = () => {
                         <label htmlFor="password" className="text-sm font-medium">
                             Password
                         </label>
-                        <input
-                            id="password"
-                            name="password"
-                            type="password"
-                            autoComplete="current-password"
-                            value={form.password}
-                            onChange={handleInputChange}
-                            required
-                            className="w-full rounded-md border border-border bg-background/80 px-3 py-2 text-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/20"
-                            placeholder="Your password"
-                        />
+                        <div className="relative">
+                            <input
+                                id="password"
+                                name="password"
+                                type={showPassword ? 'text' : 'password'}
+                                autoComplete="current-password"
+                                value={form.password}
+                                onChange={handleInputChange}
+                                required
+                                className="w-full rounded-md border border-border bg-background/80 px-3 py-2 pr-10 text-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/20"
+                                placeholder="Your password"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => setShowPassword((current) => !current)}
+                                className="absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground transition hover:text-foreground"
+                                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                            >
+                                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                            </button>
+                        </div>
                     </div>
 
                     <button
