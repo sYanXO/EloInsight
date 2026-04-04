@@ -1,114 +1,192 @@
-import axios, { type AxiosInstance, AxiosError, type InternalAxiosRequestConfig } from 'axios';
-
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:14000/api/v1';
 
+type QueryValue = string | number | boolean | null | undefined;
+type QueryParams = Record<string, QueryValue>;
+
+type RequestConfig = {
+    params?: QueryParams;
+    timeout?: number;
+    headers?: Record<string, string>;
+};
+
+class ApiError extends Error {
+    status: number;
+    data: unknown;
+
+    constructor(message: string, status: number, data: unknown) {
+        super(message);
+        this.name = 'ApiError';
+        this.status = status;
+        this.data = data;
+    }
+}
+
 class ApiClient {
-    private client: AxiosInstance;
+    private async request<T>(
+        method: string,
+        url: string,
+        body?: unknown,
+        config: RequestConfig = {},
+        allowRefresh = true,
+    ): Promise<T> {
+        const requestUrl = this.buildUrl(url, config.params);
+        const headers: Record<string, string> = {
+            'Content-Type': 'application/json',
+            ...(config.headers || {}),
+        };
 
-    constructor() {
-        this.client = axios.create({
-            baseURL: API_BASE_URL,
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            timeout: 30000,
-        });
+        const token = localStorage.getItem('accessToken');
+        if (token) {
+            headers.Authorization = `Bearer ${token}`;
+        }
 
-        this.setupInterceptors();
-    }
+        const controller = new AbortController();
+        const timeoutMs = method === 'POST' && url.includes('/analysis/') ? 300000 : config.timeout ?? 30000;
+        const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
 
-    private setupInterceptors() {
-        // Request interceptor - add auth token
-        this.client.interceptors.request.use(
-            (config: InternalAxiosRequestConfig) => {
-                const token = localStorage.getItem('accessToken');
-                if (token && config.headers) {
-                    config.headers.Authorization = `Bearer ${token}`;
+        try {
+            const response = await fetch(requestUrl, {
+                method,
+                headers,
+                body: body === undefined ? undefined : JSON.stringify(body),
+                signal: controller.signal,
+            });
+
+            if (response.status === 401 && allowRefresh && !url.includes('/auth/')) {
+                const retried = await this.tryRefreshToken();
+                if (retried) {
+                    return this.request<T>(method, url, body, config, false);
                 }
-                return config;
-            },
-            (error) => Promise.reject(error)
-        );
-
-        // Response interceptor - handle errors
-        this.client.interceptors.response.use(
-            (response) => response,
-            async (error: AxiosError) => {
-                const originalUrl = error.config?.url || '';
-
-                // Skip 401 handling for auth endpoints (login, register, etc.)
-                // These are expected to return 401 for invalid credentials
-                const isAuthEndpoint = originalUrl.includes('/auth/');
-
-                if (error.response?.status === 401 && !isAuthEndpoint) {
-                    // Token expired, try to refresh
-                    const refreshToken = localStorage.getItem('refreshToken');
-                    if (refreshToken) {
-                        try {
-                            const response = await axios.post(`${API_BASE_URL}/auth/refresh`, {
-                                refreshToken,
-                            });
-                            const { tokens } = response.data;
-                            const { accessToken, refreshToken: newRefreshToken } = tokens;
-
-                            localStorage.setItem('accessToken', accessToken);
-                            if (newRefreshToken) {
-                                localStorage.setItem('refreshToken', newRefreshToken);
-                            }
-
-                            // Retry original request
-                            if (error.config) {
-                                error.config.headers.Authorization = `Bearer ${accessToken}`;
-                                return this.client.request(error.config);
-                            }
-                        } catch (refreshError) {
-                            // Refresh failed, logout user
-                            localStorage.removeItem('accessToken');
-                            localStorage.removeItem('refreshToken');
-                            window.location.href = '/login';
-                        }
-                    } else {
-                        // No refresh token, redirect to login
-                        window.location.href = '/login';
-                    }
-                }
-                return Promise.reject(error);
             }
-        );
+
+            const data = await this.parseResponse(response);
+            if (!response.ok) {
+                throw new ApiError(this.getErrorMessage(data, response.status), response.status, data);
+            }
+
+            return data as T;
+        } catch (error) {
+            if (error instanceof ApiError) {
+                throw error;
+            }
+
+            if (error instanceof DOMException && error.name === 'AbortError') {
+                throw new Error(`Request timed out after ${timeoutMs}ms`);
+            }
+
+            if (error instanceof Error) {
+                throw error;
+            }
+
+            throw new Error('Network request failed');
+        } finally {
+            window.clearTimeout(timeoutId);
+        }
     }
 
-    public getInstance(): AxiosInstance {
-        return this.client;
+    private buildUrl(url: string, params?: QueryParams): string {
+        const target = url.startsWith('http') ? new URL(url) : new URL(url, `${API_BASE_URL}/`);
+
+        if (params) {
+            Object.entries(params).forEach(([key, value]) => {
+                if (value !== undefined && value !== null && value !== '') {
+                    target.searchParams.set(key, String(value));
+                }
+            });
+        }
+
+        return target.toString();
     }
 
-    // Convenience methods
-    async get<T>(url: string, config = {}) {
-        const response = await this.client.get<T>(url, config);
-        return response.data;
+    private async parseResponse(response: Response): Promise<unknown> {
+        if (response.status === 204) {
+            return undefined;
+        }
+
+        const contentType = response.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+            return response.json();
+        }
+
+        const text = await response.text();
+        return text ? text : undefined;
     }
 
-    async post<T>(url: string, data?: unknown, config: { timeout?: number } & Record<string, unknown> = {}) {
-        // Use longer timeout for analysis endpoints (5 minutes)
-        const timeout = url.includes('/analysis/') ? 300000 : config.timeout;
-        const response = await this.client.post<T>(url, data, { ...config, timeout });
-        return response.data;
+    private getErrorMessage(data: unknown, status: number): string {
+        if (typeof data === 'object' && data !== null && 'message' in data) {
+            const message = data.message;
+            if (Array.isArray(message)) {
+                return message.join(', ');
+            }
+            if (typeof message === 'string') {
+                return message;
+            }
+        }
+
+        return `Request failed with status ${status}`;
     }
 
-    async put<T>(url: string, data?: unknown, config = {}) {
-        const response = await this.client.put<T>(url, data, config);
-        return response.data;
+    private async tryRefreshToken(): Promise<boolean> {
+        const refreshToken = localStorage.getItem('refreshToken');
+        if (!refreshToken) {
+            this.clearAuthAndRedirect();
+            return false;
+        }
+
+        try {
+            const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ refreshToken }),
+            });
+
+            const data = await this.parseResponse(response);
+            if (!response.ok || typeof data !== 'object' || data === null || !('tokens' in data)) {
+                this.clearAuthAndRedirect();
+                return false;
+            }
+
+            const tokens = data.tokens as { accessToken: string; refreshToken?: string };
+            localStorage.setItem('accessToken', tokens.accessToken);
+            if (tokens.refreshToken) {
+                localStorage.setItem('refreshToken', tokens.refreshToken);
+            }
+
+            return true;
+        } catch {
+            this.clearAuthAndRedirect();
+            return false;
+        }
     }
 
-    async patch<T>(url: string, data?: unknown, config = {}) {
-        const response = await this.client.patch<T>(url, data, config);
-        return response.data;
+    private clearAuthAndRedirect() {
+        localStorage.removeItem('accessToken');
+        localStorage.removeItem('refreshToken');
+        window.location.href = '/login';
     }
 
-    async delete<T>(url: string, config = {}) {
-        const response = await this.client.delete<T>(url, config);
-        return response.data;
+    async get<T>(url: string, config: RequestConfig = {}) {
+        return this.request<T>('GET', url, undefined, config);
+    }
+
+    async post<T>(url: string, data?: unknown, config: RequestConfig = {}) {
+        return this.request<T>('POST', url, data, config);
+    }
+
+    async put<T>(url: string, data?: unknown, config: RequestConfig = {}) {
+        return this.request<T>('PUT', url, data, config);
+    }
+
+    async patch<T>(url: string, data?: unknown, config: RequestConfig = {}) {
+        return this.request<T>('PATCH', url, data, config);
+    }
+
+    async delete<T>(url: string, config: RequestConfig = {}) {
+        return this.request<T>('DELETE', url, undefined, config);
     }
 }
 
 export const apiClient = new ApiClient();
-export default apiClient.getInstance();
+export default apiClient;

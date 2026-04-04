@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import axios from 'axios';
 import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, ExternalLink } from 'lucide-react';
 import { cn } from '../lib/utils';
@@ -23,19 +22,6 @@ const Signup = () => {
     const [googleLoading, setGoogleLoading] = useState(false);
 
     const getErrorMessage = (err: unknown) => {
-        if (axios.isAxiosError(err)) {
-            if (typeof err.response?.data === 'object' && err.response?.data !== null && 'message' in err.response.data) {
-                const message = err.response.data.message;
-                if (typeof message === 'string') {
-                    return message;
-                }
-            }
-
-            if (err.message) {
-                return err.message;
-            }
-        }
-
         if (err instanceof Error) {
             return err.message;
         }

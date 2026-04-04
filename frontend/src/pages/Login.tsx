@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import axios from 'axios';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { cn } from '../lib/utils';
 import { AlertCircle, ExternalLink } from 'lucide-react';
@@ -32,19 +31,6 @@ const Login = () => {
     }, [searchParams]);
 
     const getErrorMessage = (err: unknown) => {
-        if (axios.isAxiosError(err)) {
-            if (typeof err.response?.data === 'object' && err.response?.data !== null && 'message' in err.response.data) {
-                const message = err.response.data.message;
-                if (typeof message === 'string') {
-                    return message;
-                }
-            }
-
-            if (err.message) {
-                return err.message;
-            }
-        }
-
         if (err instanceof Error) {
             return err.message;
         }
