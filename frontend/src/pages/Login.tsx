@@ -109,7 +109,7 @@ const Login = () => {
                             onChange={handleInputChange}
                             required
                             className="w-full rounded-md border border-border bg-background/80 px-3 py-2 text-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/20"
-                            placeholder="magnus@eloinsight.com"
+                            placeholder="Your email"
                         />
                     </div>
 
@@ -126,7 +126,7 @@ const Login = () => {
                             onChange={handleInputChange}
                             required
                             className="w-full rounded-md border border-border bg-background/80 px-3 py-2 text-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/20"
-                            placeholder="Enter your password"
+                            placeholder="Your password"
                         />
                     </div>
 
